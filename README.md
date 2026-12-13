@@ -51,11 +51,11 @@
    - 清理手机端的 `/data/local/tmp/user-pkg-control.dex`；
    - 回读 `pm list packages`、`dumpsys package`、`query-receivers`、`dumpsys activity services` 和 `ps -A` 输出汇总表格。
 
-   - 即使执行 `cmd appops set --user 0 <包名> RUN\\\_ANY\\\_IN\\\_BACKGROUND ignore` 和 `am force-stop`，手机重启后系统的电话/基带相关组件仍可通过 `android.intent.action.SIM\\\_STATE\\\_CHANGED` 等系统广播（例如 `SIMStateReceiver`）直接把应用拉起。
+   - 即使执行 `cmd appops set --user 0 <包名> RUN\_ANY\_IN\_BACKGROUND ignore` 和 `am force-stop`，手机重启后系统的电话/基带相关组件仍可通过 `android.intent.action.SIM\_STATE\_CHANGED` 等系统广播（例如 `SIMStateReceiver`）直接把应用拉起。
 2. **常规 ADB 命令在 Android 17 / 澎湃 OS 4 上被拦截**：
    - `pm disable-user --user 0` → `Cannot disable system packages.`
    - `pm uninstall -k --user 0` → `only root can delete system app for a particular user`
-   - `pm hide --user 0` → 缺少 `android.permission.MANAGE\\\_USERS` 权限
+   - `pm hide --user 0` → 缺少 `android.permission.MANAGE\_USERS` 权限
    - 单独禁用 `SIMStateReceiver` → `Shell cannot change component state ...`
 
 ### 2. Android 17 接口级用户卸载的实现原理
@@ -69,7 +69,7 @@
    ```text
    CLASSPATH=/data/local/tmp/user-pkg-control.dex app_process /system/bin UserPackageControl ...
    ```
-   `app\\\_process` 是 Android 原生启动 Java 进程的工具，此时进程继承 ADB Shell 的 `UID 2000` 权限，无需任何第三方 APK 或 Root 授权。
+   `app\_process` 是 Android 原生启动 Java 进程的工具，此时进程继承 ADB Shell 的 `UID 2000` 权限，无需任何第三方 APK 或 Root 授权。
 3. **反射调用 `IPackageManager.deletePackageAsUser`**：
    在进程内通过反射获取 `ActivityThread.getPackageManager()`（即系统级 Binder 接口 `android.content.pm.IPackageManager` 的代理对象），调用其方法：
    ```java

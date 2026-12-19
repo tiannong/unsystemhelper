@@ -79,8 +79,7 @@ function Ensure-ScriptDirAdb {
     try {
         Invoke-WebRequest -Uri $PlatformToolsZipUrl -OutFile $tmpZip
         Expand-Archive -Path $tmpZip -DestinationPath $ScriptDir -Force
-    }
-    finally {
+    } finally {
         if (Test-Path $tmpZip) { Remove-Item $tmpZip -Force -ErrorAction SilentlyContinue }
     }
 
@@ -90,15 +89,13 @@ function Ensure-ScriptDirAdb {
     $script:AdbPath = $adbPath
 }
 
-function Invoke-Adb {
-    param([Parameter(ValueFromRemainingArguments = $true)][string[]]$AdbArgs)
+function Invoke-Adb([string[]]$AdbArgs) {
     $oldPref = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
         $output = & $script:AdbPath -d @AdbArgs 2>&1
         $code = $LASTEXITCODE
-    }
-    finally {
+    } finally {
         $ErrorActionPreference = $oldPref
     }
     return [pscustomobject]@{
@@ -108,7 +105,7 @@ function Invoke-Adb {
 }
 
 function Get-PackageUser0State([string]$PackageName) {
-    $res = Invoke-Adb shell dumpsys package $PackageName
+    $res = Invoke-Adb @('shell', 'dumpsys', 'package', $PackageName)
     $text = $res.Output
     if ($text -match 'Unable to find package:') {
         return [pscustomobject]@{ Exists = $false; Installed = $false; RawLine = 'Not found on device' }
@@ -127,29 +124,29 @@ function Get-PackageUser0State([string]$PackageName) {
 $exitCode = 0
 try {
     Write-Host '============================================================' -ForegroundColor White
-    Write-Host '  小米免 Root 用户级恢复工具 (基于 zd-Ethan/systemhelper)by 天浓' -ForegroundColor White
+    Write-Host '  小米免 Root 用户级恢复工具 (基于 zd-Ethan/systemhelper)' -ForegroundColor White
     Write-Host '============================================================' -ForegroundColor White
 
     Ensure-ScriptDirAdb
 
     Write-Step '2. 检查手机连接状态'
-    $stateRes = Invoke-Adb get-state
+    $stateRes = Invoke-Adb @('get-state')
     if ($stateRes.ExitCode -ne 0 -or $stateRes.Output.Trim() -ne 'device') {
         throw "未检测到唯一已授权的 USB 调试设备。请确保只连接一台手机、开启 USB 调试并允许授权。`nADB 输出: $($stateRes.Output)"
     }
 
-    $idRes = Invoke-Adb shell id
+    $idRes = Invoke-Adb @('shell', 'id')
     if ($idRes.Output -notmatch 'uid=2000\(shell\)') {
         throw "ADB shell 身份异常: $($idRes.Output)"
     }
-    $userRes = Invoke-Adb shell am get-current-user
+    $userRes = Invoke-Adb @('shell', 'am', 'get-current-user')
     if ($userRes.Output.Trim() -ne '0') {
         throw "当前手机主用户不是 0，实际为: $($userRes.Output.Trim())"
     }
 
-    $model = (Invoke-Adb shell getprop ro.product.model).Output.Trim()
-    $osVer = (Invoke-Adb shell getprop ro.build.version.incremental).Output.Trim()
-    $androidVer = (Invoke-Adb shell getprop ro.build.version.release).Output.Trim()
+    $model = (Invoke-Adb @('shell', 'getprop', 'ro.product.model')).Output.Trim()
+    $osVer = (Invoke-Adb @('shell', 'getprop', 'ro.build.version.incremental')).Output.Trim()
+    $androidVer = (Invoke-Adb @('shell', 'getprop', 'ro.build.version.release')).Output.Trim()
     Write-Ok "设备: $model | 系统: $osVer | Android: $androidVer | uid=2000 | user=0"
 
     Write-Step '3. 重新登记主用户 (User 0) 系统应用'
@@ -161,9 +158,8 @@ try {
         }
         if ($st.Installed) {
             Write-Ok "${pkg}: 当前已是 installed=true，无需恢复"
-        }
-        else {
-            $res = Invoke-Adb shell pm install-existing --user 0 $pkg
+        } else {
+            $res = Invoke-Adb @('shell', 'pm', 'install-existing', '--user', '0', $pkg)
             if ($res.ExitCode -ne 0 -or $res.Output -notmatch 'installed for user:\s*0') {
                 throw "${pkg} 恢复安装失败: $($res.Output)"
             }
@@ -171,11 +167,10 @@ try {
         }
 
         if ($BackgroundMode -ne 'keep') {
-            $appOpsRes = Invoke-Adb shell cmd appops set --user 0 $pkg RUN_ANY_IN_BACKGROUND $BackgroundMode
+            $appOpsRes = Invoke-Adb @('shell', 'cmd', 'appops', 'set', '--user', '0', $pkg, 'RUN_ANY_IN_BACKGROUND', $BackgroundMode)
             if ($appOpsRes.ExitCode -ne 0) {
                 Write-WarnMsg "${pkg}: 设置后台权限 ($BackgroundMode) 失败: $($appOpsRes.Output)"
-            }
-            else {
+            } else {
                 Write-Ok "${pkg}: 后台权限 RUN_ANY_IN_BACKGROUND 已设为 $BackgroundMode"
             }
         }
@@ -188,7 +183,7 @@ try {
             [pscustomobject]@{ Package = $pkg; Status = '设备无此包'; InUser0List = 'N/A'; Installed = $false }
             continue
         }
-        $listRes = Invoke-Adb shell pm list packages --user 0 $pkg
+        $listRes = Invoke-Adb @('shell', 'pm', 'list', 'packages', '--user', '0', $pkg)
         $inList = ($listRes.Output -match [regex]::Escape("package:$pkg"))
         [pscustomobject]@{
             Package     = $pkg
@@ -198,12 +193,10 @@ try {
         }
     }
     $results | Format-Table -AutoSize | Out-String | Write-Host
-}
-catch {
+} catch {
     $exitCode = 1
     Write-ErrMsg $_.Exception.Message
-}
-finally {
+} finally {
     if (-not $NoPause) {
         Write-Host ''
         Read-Host '执行完毕，按回车键退出' | Out-Null

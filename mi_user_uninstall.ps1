@@ -116,12 +116,12 @@ function Ensure-ScriptDirTools([bool]$NeedBuildTools) {
         Write-Host ''
         Write-WarnMsg "脚本目录缺少以下必需工具，请下载并放入脚本目录 ($ScriptDir)："
         if ($missingDownloadable -contains 'adb') {
-            Write-Host "  - Android Platform-Tools (adb.exe):" -ForegroundColor White
+            Write-Host '  - Android Platform-Tools (adb.exe):' -ForegroundColor White
             Write-Host "    下载地址: $PlatformToolsZipUrl"
             Write-Host "    存放位置: $(Join-Path $ScriptDir 'platform-tools\adb.exe') (或直接放入脚本目录)"
         }
         if ($missingDownloadable -contains 'r8') {
-            Write-Host "  - R8 8.3.37 (r8-8.3.37.jar):" -ForegroundColor White
+            Write-Host '  - R8 8.3.37 (r8-8.3.37.jar):' -ForegroundColor White
             Write-Host "    下载地址: $R8JarUrl"
             Write-Host "    存放位置: $(Join-Path $ScriptDir 'r8-8.3.37.jar')"
         }
@@ -150,7 +150,7 @@ function Ensure-ScriptDirTools([bool]$NeedBuildTools) {
                 if (Test-Path $tmpZip) { Remove-Item $tmpZip -Force -ErrorAction SilentlyContinue }
             }
             $adbPath = Find-LocalAdb
-            if (-not $adbPath) { throw "解压后仍未在脚本目录找到 adb.exe。" }
+            if (-not $adbPath) { throw '解压后仍未在脚本目录找到 adb.exe。' }
             Write-Ok "已下载 adb.exe 到: $adbPath"
         }
 
@@ -159,7 +159,7 @@ function Ensure-ScriptDirTools([bool]$NeedBuildTools) {
             $targetR8 = Join-Path $ScriptDir 'r8-8.3.37.jar'
             Invoke-WebRequest -Uri $R8JarUrl -OutFile $targetR8
             $r8Path = Find-LocalR8
-            if (-not $r8Path) { throw "下载后仍未在脚本目录找到 r8-8.3.37.jar。" }
+            if (-not $r8Path) { throw '下载后仍未在脚本目录找到 r8-8.3.37.jar。' }
             Write-Ok "已下载 r8-8.3.37.jar 到: $r8Path"
         }
     }
@@ -178,8 +178,7 @@ function Ensure-ScriptDirTools([bool]$NeedBuildTools) {
     $script:JavacPath = if ($javacInfo) { $javacInfo.Path } else { $null }
 }
 
-function Invoke-Adb {
-    param([Parameter(ValueFromRemainingArguments = $true)][string[]]$AdbArgs)
+function Invoke-Adb([string[]]$AdbArgs) {
     $oldPref = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
@@ -195,7 +194,7 @@ function Invoke-Adb {
 }
 
 function Get-PackageUser0State([string]$PackageName) {
-    $res = Invoke-Adb shell dumpsys package $PackageName
+    $res = Invoke-Adb @('shell', 'dumpsys', 'package', $PackageName)
     $text = $res.Output
     if ($text -match 'Unable to find package:') {
         return [pscustomobject]@{ Exists = $false; Installed = $false; Stopped = $true; RawLine = 'Not found on device' }
@@ -216,10 +215,10 @@ function Get-PackageUser0State([string]$PackageName) {
 
 function Build-ControlDex([string[]]$AllowedPackages) {
     if (-not $script:JavaPath -or -not $script:JavacPath) {
-        throw "标准卸载被系统拒绝，需要 JDK (java.exe / javac.exe) 编译接口工具；请安装 JDK 或将 JDK 放到脚本目录的 jdk\ 下。"
+        throw '标准卸载被系统拒绝，需要 JDK (java.exe / javac.exe) 编译接口工具；请安装 JDK 或将 JDK 放到脚本目录的 jdk\ 下。'
     }
     if (-not $script:R8Path -or -not (Test-Path $script:R8Path)) {
-        throw "未找到脚本目录下的 r8-8.3.37.jar。"
+        throw '未找到脚本目录下的 r8-8.3.37.jar。'
     }
 
     $buildDir = Join-Path $env:TEMP 'systemhelper-tools\auto-control-build'
@@ -307,17 +306,17 @@ function Test-PackageClean([string]$PackageName) {
         }
     }
 
-    $listRes = Invoke-Adb shell pm list packages --user 0 $PackageName
+    $listRes = Invoke-Adb @('shell', 'pm', 'list', 'packages', '--user', '0', $PackageName)
     $inList = ($listRes.Output -match [regex]::Escape("package:$PackageName"))
 
-    $simRes = Invoke-Adb shell cmd package query-receivers --components --user 0 -a android.intent.action.SIM_STATE_CHANGED -p $PackageName
-    $bootRes = Invoke-Adb shell cmd package query-receivers --components --user 0 -a android.intent.action.BOOT_COMPLETED -p $PackageName
+    $simRes = Invoke-Adb @('shell', 'cmd', 'package', 'query-receivers', '--components', '--user', '0', '-a', 'android.intent.action.SIM_STATE_CHANGED', '-p', $PackageName)
+    $bootRes = Invoke-Adb @('shell', 'cmd', 'package', 'query-receivers', '--components', '--user', '0', '-a', 'android.intent.action.BOOT_COMPLETED', '-p', $PackageName)
     $receiversClean = ($simRes.Output -match 'No receivers found') -and ($bootRes.Output -match 'No receivers found')
 
-    $svcRes = Invoke-Adb shell dumpsys activity services $PackageName
+    $svcRes = Invoke-Adb @('shell', 'dumpsys', 'activity', 'services', $PackageName)
     $servicesClean = ($svcRes.Output -match '\(nothing\)')
 
-    $psRes = Invoke-Adb shell ps -A
+    $psRes = Invoke-Adb @('shell', 'ps', '-A')
     $procPattern = "$([regex]::Escape($PackageName))(?::[^\s]+)?\s*$"
     $procRunning = [bool]($psRes.Output -split "`r?`n" | Where-Object { $_ -match $procPattern })
 
@@ -335,42 +334,42 @@ function Test-PackageClean([string]$PackageName) {
 $exitCode = 0
 try {
     Write-Host '============================================================' -ForegroundColor White
-    Write-Host '  小米免 Root 用户级卸载工具 (基于 zd-Ethan/systemhelper) by 天浓' -ForegroundColor White
+    Write-Host '  小米免 Root 用户级卸载工具 (基于 zd-Ethan/systemhelper)' -ForegroundColor White
     Write-Host '============================================================' -ForegroundColor White
 
     Ensure-ScriptDirTools -NeedBuildTools:(-not $VerifyOnly -and -not $Restore)
 
     Write-Step '2. 检查手机连接状态'
-    $stateRes = Invoke-Adb get-state
+    $stateRes = Invoke-Adb @('get-state')
     if ($stateRes.ExitCode -ne 0 -or $stateRes.Output.Trim() -ne 'device') {
         throw "未检测到唯一已授权的 USB 调试设备。请确保只连接一台手机、开启 USB 调试并允许授权。`nADB 输出: $($stateRes.Output)"
     }
 
-    $idRes = Invoke-Adb shell id
+    $idRes = Invoke-Adb @('shell', 'id')
     if ($idRes.Output -notmatch 'uid=2000\(shell\)') {
         throw "ADB shell 身份异常: $($idRes.Output)"
     }
-    $userRes = Invoke-Adb shell am get-current-user
+    $userRes = Invoke-Adb @('shell', 'am', 'get-current-user')
     if ($userRes.Output.Trim() -ne '0') {
         throw "当前手机主用户不是 0，实际为: $($userRes.Output.Trim())"
     }
 
-    $model = (Invoke-Adb shell getprop ro.product.model).Output.Trim()
-    $osVer = (Invoke-Adb shell getprop ro.build.version.incremental).Output.Trim()
-    $androidVer = (Invoke-Adb shell getprop ro.build.version.release).Output.Trim()
-    $bootCompleted = (Invoke-Adb shell getprop sys.boot_completed).Output.Trim()
+    $model = (Invoke-Adb @('shell', 'getprop', 'ro.product.model')).Output.Trim()
+    $osVer = (Invoke-Adb @('shell', 'getprop', 'ro.build.version.incremental')).Output.Trim()
+    $androidVer = (Invoke-Adb @('shell', 'getprop', 'ro.build.version.release')).Output.Trim()
+    $bootCompleted = (Invoke-Adb @('shell', 'getprop', 'sys.boot_completed')).Output.Trim()
     Write-Ok "设备: $model | 系统: $osVer | Android: $androidVer | boot_completed=$bootCompleted | uid=2000 | user=0"
 
     if ($Restore) {
         Write-Step '恢复模式：重新登记主用户包'
         foreach ($pkg in $Packages) {
-            $res = Invoke-Adb shell pm install-existing --user 0 $pkg
+            $res = Invoke-Adb @('shell', 'pm', 'install-existing', '--user', '0', $pkg)
             Write-Host "  $pkg => $($res.Output.Trim())"
         }
     } elseif ($VerifyOnly) {
         Write-Step '仅验证模式：检查包状态与开机日志'
         $pattern = ($Packages | ForEach-Object { [regex]::Escape($_) }) -join '|'
-        $logRes = Invoke-Adb logcat -b events -d -v threadtime
+        $logRes = Invoke-Adb @('logcat', '-b', 'events', '-d', '-v', 'threadtime')
         $bootStarts = ($logRes.Output -split "`r?`n" | Where-Object { $_ -match "am_proc_start.*($pattern)[,:\]]" })
         if ($bootStarts) {
             Write-WarnMsg "开机事件日志中发现启动记录:`n$($bootStarts -join "`n")"
@@ -394,7 +393,7 @@ try {
             }
 
             Write-Host "  正在尝试标准卸载: $pkg ..."
-            $pmRes = Invoke-Adb shell pm uninstall -k --user 0 $pkg
+            $pmRes = Invoke-Adb @('shell', 'pm', 'uninstall', '-k', '--user', '0', $pkg)
             if ($pmRes.ExitCode -eq 0 -and $pmRes.Output -match 'Success') {
                 Write-Ok "${pkg}: 标准命令卸载成功"
                 $changedAny = $true
@@ -410,18 +409,18 @@ try {
 
             Write-Step '4. 推送临时 DEX 并调用 IPackageManager.deletePackageAsUser'
             try {
-                $pushRes = Invoke-Adb push $dexPath $remoteDex
+                $pushRes = Invoke-Adb @('push', $dexPath, $remoteDex)
                 if ($pushRes.ExitCode -ne 0) { throw "推送 DEX 失败: $($pushRes.Output)" }
 
-                $chmodRes = Invoke-Adb shell chmod 444 $remoteDex
+                $chmodRes = Invoke-Adb @('shell', 'chmod', '444', $remoteDex)
                 if ($chmodRes.ExitCode -ne 0) { throw "设置 DEX 权限失败: $($chmodRes.Output)" }
 
-                $inspectRes = Invoke-Adb shell "CLASSPATH=$remoteDex app_process /system/bin UserPackageControl inspect $($needInterface[0])"
+                $inspectRes = Invoke-Adb @('shell', "CLASSPATH=$remoteDex app_process /system/bin UserPackageControl inspect $($needInterface[0])")
                 if ($inspectRes.ExitCode -ne 0) { throw "接口检查失败: $($inspectRes.Output)" }
                 Write-Ok '接口检查通过 (UID=2000, deletePackageAsUser 可用)'
 
                 foreach ($pkg in $needInterface) {
-                    $rmRes = Invoke-Adb shell "CLASSPATH=$remoteDex app_process /system/bin UserPackageControl remove-for-user $pkg"
+                    $rmRes = Invoke-Adb @('shell', "CLASSPATH=$remoteDex app_process /system/bin UserPackageControl remove-for-user $pkg")
                     if ($rmRes.ExitCode -ne 0 -or $rmRes.Output -notmatch 'REQUEST_SENT_VERIFY_PACKAGE_STATE') {
                         throw "${pkg} 接口卸载请求失败: $($rmRes.Output)"
                     }
@@ -430,7 +429,7 @@ try {
                 }
             } finally {
                 Write-Step '5. 清理手机端临时 DEX'
-                $null = Invoke-Adb shell rm -f $remoteDex
+                $null = Invoke-Adb @('shell', 'rm', '-f', $remoteDex)
                 Write-Ok "已清理 $remoteDex"
             }
         }
